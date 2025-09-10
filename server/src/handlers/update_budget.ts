@@ -1,18 +1,57 @@
+import { db } from '../db';
+import { budgetsTable } from '../db/schema';
 import { type UpdateBudgetInput, type Budget } from '../schema';
+import { eq } from 'drizzle-orm';
 
-export async function updateBudget(input: UpdateBudgetInput): Promise<Budget> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is updating an existing budget in the database.
-    return Promise.resolve({
-        id: input.id,
-        user_id: 0, // Placeholder user_id
-        category: 'other', // Placeholder category
-        amount_limit: input.amount_limit || 0,
-        period: input.period || 'monthly',
-        start_date: input.start_date || new Date(),
-        end_date: input.end_date || new Date(),
-        is_active: input.is_active !== undefined ? input.is_active : true,
-        created_at: new Date(),
-        updated_at: new Date()
-    } as Budget);
-}
+export const updateBudget = async (input: UpdateBudgetInput): Promise<Budget> => {
+  try {
+    // Build update object only with provided fields
+    const updateData: Partial<typeof budgetsTable.$inferInsert> = {};
+    
+    if (input.amount_limit !== undefined) {
+      updateData.amount_limit = input.amount_limit.toString();
+    }
+    
+    if (input.period !== undefined) {
+      updateData.period = input.period;
+    }
+    
+    if (input.start_date !== undefined) {
+      updateData.start_date = input.start_date.toISOString().split('T')[0];
+    }
+    
+    if (input.end_date !== undefined) {
+      updateData.end_date = input.end_date.toISOString().split('T')[0];
+    }
+    
+    if (input.is_active !== undefined) {
+      updateData.is_active = input.is_active;
+    }
+
+    // Always update the updated_at timestamp
+    updateData.updated_at = new Date();
+
+    // Update budget record
+    const result = await db.update(budgetsTable)
+      .set(updateData)
+      .where(eq(budgetsTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Budget with id ${input.id} not found`);
+    }
+
+    // Convert numeric and date fields back to proper types before returning
+    const budget = result[0];
+    return {
+      ...budget,
+      amount_limit: parseFloat(budget.amount_limit),
+      start_date: new Date(budget.start_date),
+      end_date: new Date(budget.end_date)
+    };
+  } catch (error) {
+    console.error('Budget update failed:', error);
+    throw error;
+  }
+};

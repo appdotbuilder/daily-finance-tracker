@@ -1,16 +1,43 @@
+import { db } from '../db';
+import { billSplitParticipantsTable } from '../db/schema';
 import { type UpdateBillSplitParticipantInput, type BillSplitParticipant } from '../schema';
+import { eq } from 'drizzle-orm';
 
-export async function updateBillSplitParticipant(input: UpdateBillSplitParticipantInput): Promise<BillSplitParticipant> {
-    // This is a placeholder declaration! Real code should be implemented here.
-    // The goal of this handler is updating a bill split participant's status or amount owed.
-    // Should handle status changes like accepting, rejecting, or marking as paid.
-    return Promise.resolve({
-        id: input.id,
-        bill_split_id: 0, // Placeholder bill_split_id
-        user_id: 0, // Placeholder user_id
-        amount_owed: input.amount_owed || 0,
-        status: input.status || 'pending',
-        created_at: new Date(),
+export const updateBillSplitParticipant = async (input: UpdateBillSplitParticipantInput): Promise<BillSplitParticipant> => {
+  try {
+    // Build update object with only provided fields
+    const updateData: Record<string, any> = {};
+    
+    if (input.amount_owed !== undefined) {
+      updateData['amount_owed'] = input.amount_owed.toString(); // Convert number to string for numeric column
+    }
+    
+    if (input.status !== undefined) {
+      updateData['status'] = input.status;
+    }
+
+    // Update the participant record
+    const result = await db.update(billSplitParticipantsTable)
+      .set({
+        ...updateData,
         updated_at: new Date()
-    } as BillSplitParticipant);
-}
+      })
+      .where(eq(billSplitParticipantsTable.id, input.id))
+      .returning()
+      .execute();
+
+    if (result.length === 0) {
+      throw new Error(`Bill split participant with id ${input.id} not found`);
+    }
+
+    // Convert numeric fields back to numbers before returning
+    const participant = result[0];
+    return {
+      ...participant,
+      amount_owed: parseFloat(participant.amount_owed) // Convert string back to number
+    };
+  } catch (error) {
+    console.error('Bill split participant update failed:', error);
+    throw error;
+  }
+};
